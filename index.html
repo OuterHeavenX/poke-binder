@@ -167,7 +167,7 @@ svg.spark{width:100%;height:80px;background:var(--card);border:1px solid var(--l
 <script>
 (function(){
 "use strict";
-var VERSION="1.18.0",BUILD="2026-11-09";
+var VERSION="1.19.0",BUILD="2026-11-09";
 var KEY="pokebinder.v1";
 var API="https://api.pokemontcg.io/v2/cards";
 var SETS_API="https://api.pokemontcg.io/v2/sets";
@@ -250,7 +250,7 @@ function anyPrice(j,foil){var r=priceInfo(j,foil);return r?r.v:0;}
 function snap(card){
   return {cid:card.id,name:card.name,set:(card.set&&card.set.name)||"",setId:(card.set&&card.set.id)||"",setTotal:(card.set&&(card.set.total||card.set.printedTotal))||0,setPrinted:(card.set&&card.set.printedTotal)||0,
     num:card.number||"",rarity:card.rarity||"",types:(card.types||[]).join("/"),supertype:card.supertype||"",
-    small:(card.images&&card.images.small)||"",large:(card.images&&card.images.large)||"",price:price(card),fins:finsOf(card),
+    small:(card.images&&card.images.small)||"",large:(card.images&&card.images.large)||"",price:price(card),fins:card.fins||finsOf(card),
     year:(card.set&&card.set.releaseDate||"").slice(0,4)};
 }
 
@@ -639,6 +639,8 @@ function refreshPrices(quiet){
 }
 
 /* ---------- sets ---------- */
+var MCD26=[["Decidueye",0],["Chandelure",1],["Palafin",1],["Pikachu",1],["Mimikyu",1],["Lucario",1],["Hawlucha",0],["Tyranitar",1],["Absol",0],["Zoroark",0],["Metagross",0],["Jirachi",1],["Eevee",0],["Snorlax",0],["Wooloo",0]];
+var MCD_SET={id:"mcd26",name:"McDonald's Collection 2026",series:"McDonald's",printedTotal:15,total:15,releaseDate:"2026/11/10",images:{},local:true};
 function loadSets(){
   if(S.sets.length||S.setsStatus==="loading")return;
   S.setsStatus="loading";render();
@@ -650,6 +652,7 @@ function loadSets(){
     var a=r[0],d=r[1],names={};S.dexN=d.length;S.dexTail=d.slice(-8).map(function(x){return x.name;});a.forEach(function(x){names[String(x.name).toLowerCase()]=1;});
     var extra=d.filter(function(x){return x&&x.name&&!names[x.name.toLowerCase()];}).map(function(x){var cc=x.cardCount||{};return {id:x.id,name:x.name,series:"",printedTotal:cc.official||0,total:cc.total||cc.official||0,releaseDate:"",images:{symbol:x.symbol?x.symbol+".png":"",logo:x.logo?x.logo+".png":""},dex:true};}).reverse();
     S.sets=extra.concat(a);
+    if(!S.sets.some(function(x){return /mcdonald/i.test(x.name)&&/2026/.test(x.name+x.releaseDate);}))S.sets.unshift(MCD_SET);
     S.setsStatus=S.sets.length?"":"Couldn't load sets: "+(err&&err.message||"network");
     render();
   });
@@ -669,6 +672,10 @@ function openSet(id){
   var s=S.sets.find(function(x){return x.id===id;});if(!s)return;
   S.setView={id:id,name:s.name,total:s.total||s.printedTotal,cards:[],status:"Loading cards…"};render();
   var all=[];
+  if(s.local){
+    var cs0=MCD26.map(function(m,i){var n=("00"+(i+1)).slice(-3);return {id:"mcd26-"+n,name:m[0],number:n,rarity:"Promo",types:[],supertype:"Pokémon",images:{small:"",large:""},set:{id:"mcd26",name:s.name,total:15,printedTotal:15,releaseDate:s.releaseDate},tcgplayer:{prices:{}},fins:[m[1]?"holo":"std"]};});
+    S.setView.cards=cs0;S.setView.status="";render();return;
+  }
   if(s.dex){
     fetch(DEX+"/sets/"+encodeURIComponent(id)).then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.json();}).then(function(d){
       var cc=d.cardCount||{};
@@ -1052,11 +1059,11 @@ function viewSets(){
   if(S.setsStatus)return h2+'<div class="msg">'+esc(S.setsStatus)+'<br><button class="btn sm" data-a="reloadsets">Try again</button></div>';
   var list=S.sets.filter(function(s){return !f||(s.name+" "+s.series).toLowerCase().indexOf(f)>-1;});
   if(!S.sets.some(function(s){return /30th/i.test(s.name);}))h2+='<div class="row"><button class="btn sm" data-a="find30">🎂 Find 30th Celebration</button></div>'+(S.look?'<div class="note">'+esc(S.look)+'</div>':'');
-  list.sort(function(a,b){var an=/30th/i.test(a.name)?1:0,bn=/30th/i.test(b.name)?1:0;return (bn-an)||(per[b.id]||0)-(per[a.id]||0)||0;});
+  list.sort(function(a,b){var an=/30th|mcdonald/i.test(a.name)?1:0,bn=/30th|mcdonald/i.test(b.name)?1:0;return (bn-an)||(per[b.id]||0)-(per[a.id]||0)||0;});
   return h2+list.map(function(s){
     var n=per[s.id]||0,t=s.total||s.printedTotal||1;
     return '<div class="li" data-a="openset" data-i="'+esc(s.id)+'" style="cursor:pointer">'+(s.images&&s.images.symbol?'<img src="'+esc(s.images.symbol)+'" alt="" style="width:34px;height:34px;object-fit:contain">':'')+
-     '<div class="g"><b>'+(/30th/i.test(s.name)?'🎂 ':'')+esc(s.name)+'</b><div class="note">'+esc(s.series||'Newest sets')+(s.releaseDate?' · '+esc(s.releaseDate.slice(0,4)):'')+'</div><div class="bar" style="margin:4px 0 0"><div class="track"><div style="width:'+Math.min(100,n/t*100)+'%"></div></div><span>'+n+'/'+t+'</span></div></div></div>';
+     '<div class="g"><b>'+(/30th/i.test(s.name)?'🎂 ':/mcdonald/i.test(s.name)?'🍟 ':'')+esc(s.name)+'</b><div class="note">'+esc(s.series||'Newest sets')+(s.releaseDate?' · '+esc(s.releaseDate.slice(0,4)):'')+'</div><div class="bar" style="margin:4px 0 0"><div class="track"><div style="width:'+Math.min(100,n/t*100)+'%"></div></div><span>'+n+'/'+t+'</span></div></div></div>';
   }).join("");
 }
 function viewWish(){
